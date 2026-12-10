@@ -424,6 +424,20 @@ Step back and look at what that critic costs. It's a second model roughly as lar
 
 These fixes matter most for long chain-of-thought training at scale. For short tasks with a clean, checkable reward, you can usually skip them.
 
+#### 6.1.7 A side branch, DPO: when there's no checkable answer
+
+Everything above assumes a reward you can compute, like checking the number after `####`. Many tasks don't have one: is this reply more helpful, is this summary better? What you can collect is **preferences**: for a prompt $x$, people pick a preferred response $y_w$ over a rejected one $y_l$.
+
+The classic recipe (RLHF) uses those pairs twice: first train a **reward model** to score responses, then run PPO against it with the KL-to-reference penalty from §6.1.4. **DPO** (Direct Preference Optimization, [Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)) shows the two stages collapse into one. For that same objective (maximize reward, stay close to the reference in KL), the best policy has a closed form, so the reward can be written in terms of the policy itself. Substituting it in leaves a simple loss on the pairs:
+
+$$\mathcal{L}_\text{DPO} = -\log \sigma\Big(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_\text{ref}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_\text{ref}(y_l \mid x)}\Big)$$
+
+In plain English:
+
+> **Raise the probability of the preferred response, lower the rejected one, both measured relative to the frozen reference model. $\beta$ sets how far the model may move from the reference.**
+
+There's no reward model, no critic and no sampling during training: DPO trains on a fixed dataset of pairs, as cheaply as SFT. The trade-off is that it's **offline**. It only learns from the responses in the dataset, while REINFORCE, PPO and GRPO keep sampling and scoring the model's own new attempts. That's why verifiable tasks like math and code are usually trained with online RL, and DPO is common for preference data.
+
 ---
 
 ## 7. The one-paragraph version
