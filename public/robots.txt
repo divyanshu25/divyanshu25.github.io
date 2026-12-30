@@ -18,6 +18,18 @@ User-agent: Diffbot
 User-agent: omgili
 Disallow: /
 
+# AI search bots: they find pages to cite and link in answers
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Amzn-SearchBot
+Allow: /
+
 # Everyone else, including search engines
 User-agent: *
 Allow: /
+
+Sitemap: https://divyanshu25.github.io/sitemap.xml

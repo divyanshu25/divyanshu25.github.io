@@ -18,7 +18,7 @@ const title = "Divyanshu Goyal - Applied Scientist & ML Researcher";
 export const metadata: Metadata = {
   ...pageMetadata({
     title,
-    description: "Applied Scientist at Adobe specializing in Large Language Models, Vision-Language Models, and multimodal reasoning systems.",
+    description: "Divyanshu Goyal is an Applied Scientist at Adobe working on multimodal LLMs, vision-language models and reinforcement learning. Papers, patents and writing.",
     path: "/",
   }),
   metadataBase: new URL(SITE_URL),

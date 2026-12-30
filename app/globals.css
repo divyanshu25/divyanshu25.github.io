@@ -127,11 +127,6 @@
   }
 }
 
-/* The page header already shows the title */
-.blog-content > h1:first-child {
-  display: none;
-}
-
 .blog-content hr {
   border: none;
   border-top: 1px solid var(--border);

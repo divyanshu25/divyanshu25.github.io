@@ -2,10 +2,12 @@ export interface Post {
   id: string;
   title: string;
   summary: string;
+  metaDescription: string; // shown in search results, keep under about 155 characters
   content: string;
   contentFile?: string; // path relative to project root, loaded at build time
   heroImage?: string;
   date: string;
+  updated?: string; // last significant edit, used by the sitemap and search engines
   tags: string[];
   authors: string[];
   url?: string;
@@ -16,10 +18,12 @@ export const posts: Post[] = [
     id: "audio-embeddings-from-first-principles",
     title: "Audio Embeddings, from First Principles",
     summary: "A ten-second clip is 160,000 floats, and everything else is a choice about what to keep. Starting from air pressure and sampling, this post builds up to every major audio encoder: why speech dropped labels years before it was cool (wav2vec 2.0, HuBERT, WavLM, BEATs), why language supervision arrived late and split in two (Whisper, CLAP), and which encoder to reach for when. Everything derived from scratch, nothing assumed but transformers.",
+    metaDescription: "How audio embedding models work, built up from raw sound: wav2vec 2.0, HuBERT, WavLM, BEATs, Whisper and CLAP, and which encoder to use when.",
     content: "",
     contentFile: "docs/audio_embeddings.md",
     heroImage: "/blog/audio-embeddings/hero.jpg",
     date: "2026-08-01",
+    updated: "2026-08-05",
     tags: ["Audio", "Speech", "Embeddings", "CLAP", "Whisper", "HuBERT", "Self-Supervised Learning", "Deep Learning"],
     authors: ["Divyanshu Goyal"]
   },
@@ -27,6 +31,7 @@ export const posts: Post[] = [
     id: "image-embeddings-from-first-principles",
     title: "Image Embeddings, from First Principles",
     summary: "Every image embedding model is an answer to one question: who gets to define what \"similar\" means? Labels, language, or the image itself. A from-scratch walk through CLIP, SigLIP, DINO and their descendants that organizes them all into one family tree, and ends with a practical map of which encoder to reach for and when.",
+    metaDescription: "How image embedding models work, from scratch: CLIP, SigLIP, DINO and their descendants in one family tree, and which encoder to use when.",
     content: "",
     contentFile: "docs/image_embeddings.md",
     heroImage: "/blog/image-embeddings/hero.jpg",
@@ -38,10 +43,12 @@ export const posts: Post[] = [
     id: "rl-from-first-principles",
     title: "Reinforcement Learning, from First Principles",
     summary: "A ground-up derivation of how RL works for LLMs: starting from why SFT hits a ceiling, through the policy gradient theorem, the log-derivative trick, REINFORCE, baselines, GRPO and beyond...",
+    metaDescription: "How reinforcement learning works for LLMs, derived step by step: policy gradients, REINFORCE, baselines, PPO, GRPO, DAPO and DPO, with worked examples.",
     content: "",
     contentFile: "docs/rl_basics.md",
     heroImage: "/blog/rl/hero.jpg",
     date: "2026-06-14",
+    updated: "2026-12-30",
     tags: ["Reinforcement Learning", "LLMs", "GRPO", "Policy Gradient", "Deep Learning"],
     authors: ["Divyanshu Goyal"]
   },
@@ -49,10 +56,12 @@ export const posts: Post[] = [
     id: "scaling-transformers",
     title: "A Lazy Engineer's Guide to Scaling Transformers",
     summary: "How to set a transformer's architecture, batch size, learning rate, weight decay and training length from one integer, depth. Covers why most (n_layer, n_embed, n_head) configs are bad, Chinchilla token ratios, Power Lines batch scaling, square-root learning rate scaling, and weight decay from the AdamW timescale, with a worked example from depth 12 to 24.",
+    metaDescription: "How to set a transformer's width, heads, batch size, learning rate, weight decay and training length from one number, depth. With a worked example.",
     content: "",
     contentFile: "docs/scaling_transformers.md",
     heroImage: "/blog/scaling-transformers/hero.jpg",
     date: "2026-03-06",
+    updated: "2026-11-25",
     tags: ["Transformers", "Scaling", "LLMs", "Training", "Deep Learning", "Scaling Laws"],
     authors: ["Divyanshu Goyal"]
   },
@@ -60,10 +69,12 @@ export const posts: Post[] = [
     id: "llm-training-optimizations",
     title: "Going Fast: Every Optimization That Made LLM Training Fly",
     summary: "Six changes that raised GPU utilization when training a GPT-2 scale model: TF32, BF16 mixed precision, torch.compile, Flash Attention, DataLoader workers, and pinned memory with non-blocking copies. What each one does at the hardware level, with the code.",
+    metaDescription: "Six ways to speed up LLM training in PyTorch: TF32, BF16 mixed precision, torch.compile, Flash Attention, DataLoader workers and pinned memory.",
     content: "",
     contentFile: "docs/going_fast.md",
     heroImage: "/blog/going-fast/hero.jpg",
     date: "2026-03-05",
+    updated: "2026-11-25",
     tags: ["LLM", "Machine Learning", "Performance Optimization", "Deep Learning", "Training"],
     authors: ["Divyanshu Goyal"]
   },
@@ -71,6 +82,7 @@ export const posts: Post[] = [
     id: "ml-services",
     title: "Engineering High-Throughput, Low-Latency Machine Learning Services",
     summary: "A deep dive into building Adobe's User Response Prediction Service that processes 3,500 requests per second with sub-5ms latency. Covers code optimization, garbage collection tuning, event generation, and performance benchmarking techniques for high-performance ML services.",
+    metaDescription: "How Adobe's User Response Prediction Service handles 3,500 requests per second with sub-5ms latency: code optimization, GC tuning and benchmarking.",
     url: "https://medium.com/adobetech/engineering-high-throughput-low-latency-machine-learning-services-7d45edac0271",
     content: `Published on [Adobe Tech Blog](https://medium.com/adobetech/engineering-high-throughput-low-latency-machine-learning-services-7d45edac0271)
 

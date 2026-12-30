@@ -11,9 +11,10 @@ import rehypeHighlight from "rehype-highlight";
 import rehypeSlug from "rehype-slug";
 import GithubSlugger from "github-slugger";
 import { posts } from "@/data/posts";
-import { pageMetadata } from "@/data/metadata";
+import { pageMetadata, personLd, SITE_URL } from "@/data/metadata";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+import JsonLd from "@/components/JsonLd";
 import TableOfContents from "@/components/TableOfContents";
 import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
@@ -30,10 +31,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!post) return {};
   return pageMetadata({
     title: post.title,
-    description: post.summary,
+    description: post.metaDescription,
     path: `/blog/${post.id}/`,
     image: post.heroImage,
     publishedTime: post.date,
+    modifiedTime: post.updated ?? post.date,
   });
 }
 
@@ -136,11 +138,26 @@ export default async function BlogPost({ params }: { params: Promise<{ id: strin
     ? readFileSync(join(process.cwd(), post.contentFile), "utf-8")
     : post.content;
 
-  const content = normalizeBlockMath(raw);
+  // The page header already shows the title, so drop the markdown's own `# Title` line.
+  const content = normalizeBlockMath(raw.replace(/^\s*# .*\n/, ""));
   const toc = buildToc(raw);
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)]">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          headline: post.title,
+          description: post.metaDescription,
+          image: `${SITE_URL}${post.heroImage ?? "/images/share-card.jpg"}`,
+          datePublished: post.date,
+          dateModified: post.updated ?? post.date,
+          author: personLd,
+          mainEntityOfPage: `${SITE_URL}/blog/${post.id}/`,
+          keywords: post.tags,
+        }}
+      />
       <Navigation />
 
       <main className="flex-grow pt-20 sm:pt-24 pb-12 sm:pb-16">
