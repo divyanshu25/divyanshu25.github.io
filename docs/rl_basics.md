@@ -116,50 +116,25 @@ That calls for a gradient that looks like: *(some signed weight) × (push this r
 
 ### 4.4 The log-derivative trick (one algebraic identity)
 
-Before the algebra, let's make one piece of notation concrete: **what is $p_\theta(\tau)$?**
+First, one piece of notation. $p_\theta(\tau)$ is the probability that the model generates one specific rollout. The model picks one token at a time, so it is the product of the per-token probabilities:
 
-It's the probability that your model (with weights $\theta$) generates that specific sequence of tokens. The model picks one token at a time, each with some probability. The probability of the whole trajectory is the product of every token's probability given everything before it:
+$$p_\theta(\tau) = \prod_t \pi_\theta(a_t \mid s_t)$$
 
-$$\begin{aligned} p_\theta(\tau) = {} & \pi_\theta(\text{"The"} \mid \text{question}) \times \pi_\theta(\text{"answer"} \mid \text{question, "The"}) \\ & \times \cdots \times \pi_\theta(\text{"10"} \mid \text{everything before}) \end{aligned}$$
+Here $a_t$ is the token picked at step $t$ and $s_t$ is everything before it. So $\pi_\theta$ is one step, and $p_\theta(\tau)$ is the whole sequence.
 
-Same idea as rolling two dice: probability of rolling 3 then 5 = $\frac{1}{6} \times \frac{1}{6}$. Multiply the individual probabilities.
+The average reward is every possible rollout's reward times its probability, added up. The reward doesn't depend on $\theta$, so the gradient only acts on the probability:
 
-This gives us **two distinct objects, and it's worth keeping them straight** (they look similar but mean different things):
+$$J(\theta) = \sum_{\tau} p_\theta(\tau) \, R(\tau) \quad\Rightarrow\quad \nabla_\theta J(\theta) = \sum_{\tau} \nabla_\theta p_\theta(\tau) \, R(\tau)$$
 
-- **$\pi_\theta(a_t \mid s_t)$: the policy.** The per-token distribution the network outputs at one step: given the context $s_t$, the probability of each possible next token $a_t$. This is literally the model's softmax. It's *the* fundamental object: when we say "the policy," this is it.
-- **$p_\theta(\tau)$: the trajectory probability.** A single number for the *whole* rollout, obtained by multiplying the policy's per-step probabilities together: $p_\theta(\tau) = \prod_t \pi_\theta(a_t \mid s_t)$.
+**The problem.** This sum runs over every answer the model could write. With a 50,000-token vocabulary and 200-token answers, that is $50{,}000^{200} \approx 10^{940}$ of them. So we have to sample a few rollouts and average, and that skews the result. Say only answer B is right (reward 1, all others 0), with $p = 0.1$ and $\nabla p = 0.09$. The true gradient is 0.09. But B shows up in only 1 of 10 samples, so the average is $0.09 / 10 = 0.009$. **B's term got shrunk by its own probability.**
 
-So $p_\theta(\tau)$ is *built from* $\pi_\theta$: it's just the product of all the per-token probabilities along the trajectory. They're related, but not the same thing. $\pi_\theta$ is one step; $p_\theta(\tau)$ is the whole sequence.
+**The fix.** Divide each term by its probability. B's term becomes $0.09 / 0.1 = 0.9$, and the average is $0.9 / 10 = 0.09$, which is correct. By the chain rule, $\frac{\nabla p}{p}$ is exactly $\nabla \log p$, or written another way:
 
-The $\theta$ subscript on both is a reminder that these probabilities change when the weights change: that's what training does. A gradient step adjusts $\theta$ to make $p_\theta(\tau)$ higher for good trajectories and lower for bad ones.
+$$\nabla_\theta \, p_\theta(\tau) = p_\theta(\tau) \cdot \nabla_\theta \log p_\theta(\tau)$$
 
-**Now the trick itself.** We want the gradient of the average reward, but $\theta$ sits inside $p_\theta(\tau)$, the distribution we sample rollouts from. To estimate that gradient from samples, we need to write it as an average over rollouts. One identity from calculus lets us do that. For any positive, differentiable function $p(\tau)$:
-
-$$\nabla_\theta \, p(\tau) = p(\tau) \cdot \nabla_\theta \log p(\tau)$$
-
-*Why is this true?* Chain rule. $\log p$ is a function of $p$, so $\frac{d}{d\theta} \log p = \frac{1}{p} \frac{dp}{d\theta}$, rearranged: $\frac{dp}{d\theta} = p \cdot \frac{d \log p}{d\theta}$. That's it. *High school chain rule.*
-
-*Why is this useful?* First, a quick note on notation: $\mathbb{E}[f(\tau)]$ (expectation) and $\int p(\tau) f(\tau) \, d\tau$ (integral) are the same thing written two ways. Expectation *is* a weighted average, and in math a weighted average over a continuous space is written as an integral. So:
-
-$$J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[R(\tau)] = \int p_\theta(\tau) \, R(\tau) \, d\tau$$
-
-Same object, two notations. The integral form is useful here because it lets us write out the gradient explicitly. Now watch what happens:
-
-$$\nabla_\theta J(\theta)
-= \nabla_\theta \int p_\theta(\tau) \, R(\tau) \, d\tau
-= \int \nabla_\theta p_\theta(\tau) \, R(\tau) \, d\tau$$
-
-The second step moves the $\nabla_\theta$ inside the integral. The gradient then lands only on $p_\theta(\tau)$, because $R(\tau)$ doesn't depend on $\theta$ (the reward is fixed once the rollout is done).
-
-Now apply the identity to swap $\nabla p$ for $p \cdot \nabla \log p$:
-
-$$= \int p_\theta(\tau) \cdot \nabla_\theta \log p_\theta(\tau) \cdot R(\tau) \, d\tau$$
-
-And now flip back to expectation notation: an integral weighted by $p_\theta(\tau)$ is exactly the definition of $\mathbb{E}_{\tau \sim \pi_\theta}[\cdot]$.
+That is the log-derivative trick. It turns the gradient into an average we can estimate by sampling:
 
 $$\boxed{\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[ R(\tau)\, \nabla_\theta \log p_\theta(\tau) \big]}$$
-
-The gradient is now an expectation, so we can estimate it by sampling rollouts and averaging. We only need to differentiate the $\log p_\theta(\tau)$ term. The trick moved the differentiation off the sampling operation and onto the log-probability, which the model computes directly. (In the next section we'll expand $\log p_\theta(\tau)$ into the per-token policy terms.)
 
 ---
 
@@ -246,13 +221,13 @@ This does two things.
 
 $$\mathbb{E}\big[(R(\tau) - b)\,\nabla_\theta \log p_\theta\big] = \underbrace{\mathbb{E}\big[R(\tau)\,\nabla_\theta \log p_\theta\big]}_{\text{original REINFORCE gradient}} - \underbrace{\mathbb{E}\big[b\,\nabla_\theta \log p_\theta\big]}_{\text{= 0, proved below}}$$
 
-The second term vanishes. Here's the proof (the key is that any probability distribution integrates to 1 regardless of $\theta$, so its gradient with respect to $\theta$ must be zero):
+The second term vanishes. Here's the proof (the key is that any probability distribution sums to 1 regardless of $\theta$, so its gradient with respect to $\theta$ must be zero):
 
 $$
 \mathbb{E}_{\tau}\big[\nabla_\theta \log p_\theta(\tau)\big]
-= \int p_\theta \,\nabla_\theta \log p_\theta \, d\tau
-= \int \nabla_\theta\, p_\theta \, d\tau
-= \nabla_\theta \underbrace{\int p_\theta \, d\tau}_{=\,1\ \text{always}}
+= \sum_{\tau} p_\theta(\tau) \,\nabla_\theta \log p_\theta(\tau)
+= \sum_{\tau} \nabla_\theta\, p_\theta(\tau)
+= \nabla_\theta \underbrace{\sum_{\tau} p_\theta(\tau)}_{=\,1\ \text{always}}
 = \nabla_\theta\, 1 = 0
 $$
 
