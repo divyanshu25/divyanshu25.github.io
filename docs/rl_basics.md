@@ -196,77 +196,46 @@ SFT is the special case where every demonstration gets reward = 1 (it's shown as
 
 ## 5. The variance problem, and the one trick that fixes it
 
-REINFORCE works. But if you run it, it learns *slowly* and the training curve is very noisy. The cause is **variance**: the gradient we estimate from one batch of rollouts swings a lot from batch to batch, so many steps point in poor directions. It has a one-line fix. Let's look at where the noise comes from first.
+REINFORCE works, but it learns slowly and the training curve is noisy. The gradient from one batch of rollouts can look very different from the next. That is **variance**, and there is a one-line fix.
 
-Here's a problem with the gradient we just derived. On GSM8K the reward is always 0 or 1, **never negative**. So trace what the gradient does to each rollout:
+**The problem.** On GSM8K the reward is 0 or 1, never negative:
 
-- Correct rollout ($R=1$): push all its tokens **up**.
-- Wrong rollout ($R=0$): multiply by zero → do **nothing**.
+- Correct rollout ($R=1$): push its tokens **up**.
+- Wrong rollout ($R=0$): do **nothing**.
 
-**You never push anything down.** Every step is "make these sequences more likely," and the only signal the model gets is how *hard* it gets pushed up. A correct rollout gets a nudge of 1; a wrong rollout contributes nothing. The softmax is normalized, so pushing correct responses up does lower everything else, but only indirectly. It's like coaching chess by only saying "nice!" and never "no, not that."
+So the model hears "do more of this" but never "do less of that." It also spends most of its effort on things it already knows. Take a question it gets right 90% of the time and sample 16 rollouts. About 14 are correct, and all 14 get pushed up at full strength. The 2 failures, which have the most to teach, contribute nothing.
 
-There's a second problem. This binary signal tells the model nothing about *how much* better one correct rollout is compared to another, or how much it still needs to learn on easy questions it already knows well. Take a question the model already gets right 90% of the time. Sample 16 rollouts → ~14 correct, ~2 wrong. The gradient reinforces all 14 correct ones at full strength, even though the model *already knows how to solve this*. Almost the whole gradient goes to behavior the model has already learned, while the 2 informative failures contribute nothing. The update is large but teaches almost nothing.
+The update also depends on luck. One batch might have 16 correct and the next only 12, so the two updates look quite different even though the model hasn't changed. That random difference is the **noise**.
 
-Both problems come from scaling the gradient by the raw reward. Its size then depends on how often the model happens to be right in this batch, and very little on what it has left to learn. **That is the variance problem: large terms that mostly cancel in expectation, added to a small useful signal.**
-
-The fix is a **baseline**. It removes the large common part of the reward and keeps the part that differs between rollouts. Instead of scaling by the raw reward, scale by reward *minus some reference value* $b$:
+**The fix: subtract a baseline.** Instead of the raw reward, use the reward minus a reference value $b$:
 
 $$\nabla_\theta J = \mathbb{E}\Big[ (R(\tau) - b) \sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) \Big]$$
 
-This does two things.
+If $b$ is the average reward for the question, then $R(\tau) - b$ says whether this rollout was better or worse than usual. It is called the **advantage**. Better than usual is positive, so the rollout is pushed up. Worse than usual is negative, so it is pushed **down**.
 
-**First, it adds the push down.** Pick $b$ to be roughly the average reward for a question, and suddenly $R(\tau) - b$ is positive for better-than-average rollouts and *negative* for worse-than-average ones. Now the gradient pushes good rollouts up **and bad rollouts down**, so both halves of the signal are used. The quantity $R(\tau) - b$ gets a name: the **advantage**. It stops asking "was this rollout good?" and starts asking a more useful question: "was this rollout better or worse than what I'd normally do here?"
-
-**Second, it adds no bias.** You might worry: we just changed the weights on every rollout, doesn't that corrupt what we're optimizing? No, because subtracting $b$ doesn't change the *expected* gradient. To see why, expand the new objective by linearity of expectation:
-
-$$\mathbb{E}\big[(R(\tau) - b)\,\nabla_\theta \log p_\theta\big] = \underbrace{\mathbb{E}\big[R(\tau)\,\nabla_\theta \log p_\theta\big]}_{\text{original REINFORCE gradient}} - \underbrace{\mathbb{E}\big[b\,\nabla_\theta \log p_\theta\big]}_{\text{= 0, proved below}}$$
-
-The second term vanishes. Here's the proof (the key is that any probability distribution sums to 1 regardless of $\theta$, so its gradient with respect to $\theta$ must be zero):
-
-$$
-\mathbb{E}_{\tau}\big[\nabla_\theta \log p_\theta(\tau)\big]
-= \sum_{\tau} p_\theta(\tau) \,\nabla_\theta \log p_\theta(\tau)
-= \sum_{\tau} \nabla_\theta\, p_\theta(\tau)
-= \nabla_\theta \underbrace{\sum_{\tau} p_\theta(\tau)}_{=\,1\ \text{always}}
-= \nabla_\theta\, 1 = 0
-$$
-
-The middle step runs the log-derivative trick backwards ($p\,\nabla\log p = \nabla p$); the last step is just "the gradient of a constant is zero." So the baseline term is exactly zero in expectation, and you can choose any $b$ without introducing bias, as long as $b$ does not depend on the rollout it is applied to.
-
-Now: what's a good baseline? A simple choice, and the central idea of **GRPO** (Group Relative Policy Optimization), is to use *the average reward of other attempts at the same question*.
-
-So the recipe becomes:
-
-1. Take one question.
-2. Sample a **group** of $G$ completions for it (say, 16).
-3. Compute each completion's reward.
-4. Use the **group's mean reward** as the baseline.
-5. Advantage of completion $i$ = $R_i - \text{mean}(R)$.
-
-This works well because the baseline is *per-question and self-calibrating*. An easy question where 15/16 rollouts succeed has a high baseline (~0.94), so the lone failure gets a large negative advantage ("you failed an easy one, fix that") while the successes get a tiny positive nudge ("nice, but everyone did that"). A hard question where only 1/16 succeeds has a low baseline (~0.06), so that one lucky correct rollout gets a big positive advantage ("this worked, do more of it"). The signal automatically focuses on the rollouts that are *surprising relative to their peers*. No value network, no extra model: just sample a bunch and subtract the mean.
-
-![Advantages for an easy question with 15 of 16 rollouts correct and a hard question with 1 of 16 correct: the rare outcome gets the large push](/blog/rl/group_baseline.png)
-
-In code it's two lines:
+**Where does $b$ come from?** **GRPO** (Group Relative Policy Optimization) uses the simplest choice: sample a **group** of $G$ rollouts for the same question and take their mean reward.
 
 ```python
 mu = rewards.mean()
 advantages = rewards - mu
 ```
 
-That's the core of GRPO: `rewards - rewards.mean()`.
+This puts the push where it matters. On an easy question with 15 of 16 correct, the baseline is about 0.94. Each success gets only +0.06, and the one failure gets −0.94. On a hard question with 1 of 16 correct, the one success gets +0.94. The surprising result gets the big push.
 
-Two details about the real algorithm.
+![Advantages for an easy question with 15 of 16 rollouts correct and a hard question with 1 of 16 correct: the rare outcome gets the large push](/blog/rl/group_baseline.png)
 
-**GRPO also divides by the standard deviation.** The paper computes `(rewards - mean) / std` over the group. This puts advantages on a similar scale for every question, so no single question dominates the update.
+**Does subtracting $b$ change what we optimize?** No. On average, the term we subtracted is zero:
 
-**The baseline includes the rollout's own reward.** The proof above needs a baseline that does not depend on the rollout being scored, but the group mean includes that rollout's own reward $R_i$. This is harmless, because it only rescales the advantage:
+$$\mathbb{E}\big[b\,\nabla_\theta \log p_\theta(\tau)\big] = b \sum_{\tau} p_\theta(\tau)\,\nabla_\theta \log p_\theta(\tau) = b \sum_{\tau} \nabla_\theta\, p_\theta(\tau) = b\,\nabla_\theta \underbrace{\sum_{\tau} p_\theta(\tau)}_{=\,1} = 0$$
 
-$$R_i - \text{mean(all)} = \frac{G-1}{G}\,\big(R_i - \text{mean(others)}\big)$$
+Probabilities always add up to 1, so their total can't change, and its gradient is zero. (The second step is the trick from §4.4, run backwards.) This holds for any $b$ that doesn't depend on the rollout being scored.
 
-For example, take $G = 4$ with rewards $1, 0, 0, 0$. For the first rollout, the left side is $1 - 0.25 = 0.75$, and the right side is $\frac{3}{4}(1 - 0) = 0.75$. The mean of the others does satisfy the proof, and every advantage shrinks by the same factor, so the gradient points the same way on average. The learning rate absorbs the difference.
+**Two details about the real algorithm:**
 
-Put together, one training step looks like this:
+- **GRPO also divides by the standard deviation** of the group's rewards, so no single question dominates the update.
+- **The group mean includes the rollout's own reward**, so $b$ does depend on it a little. This is harmless. The result is exactly $\frac{G-1}{G}$ times what you'd get by averaging only the *other* rollouts, so every advantage shrinks by the same factor and the learning rate absorbs it.
+
+One full training step looks like this:
 
 ![The RL training loop: sample a group of attempts, score them, subtract the group mean, update the model, and repeat](/blog/rl/rl_loop.png)
 
