@@ -243,136 +243,116 @@ One full training step looks like this:
 
 ## 6. From REINFORCE to GRPO: the family tree
 
-We've already built the entire algorithm: REINFORCE + a group-mean baseline. That's essentially what "GRPO" is. But the literature has many acronyms **(PPO, TRPO, GRPO, DAPO)** that sound like prerequisites. They're not. Each one is **REINFORCE plus a fix for a specific problem**. Build the family tree from scratch and "GRPO" reads as "REINFORCE with a couple of fixes," which is what it is.
+We've already built the core of GRPO: REINFORCE plus a group-mean baseline. The other names you'll see **(TRPO, PPO, DAPO)** aren't separate theories. Each one is the previous algorithm plus a fix for one specific problem.
 
 ### 6.1 The family tree: each algorithm fixes a problem in the last one
 
-Every node below is "the previous one **plus** a fix for the specific problem it created." Here's the whole chain; then we walk it node by node:
-
 1. **REINFORCE:** the base algorithm. One gradient step per batch of rollouts.
-2. **+ Importance sampling → TRPO:** lets you reuse a batch for multiple steps, but needs a trust region to stop the policy from drifting too far.
-3. **+ PPO clip:** replaces TRPO's expensive second-order trust region with a cheap one-line clamp. Similar protection, much simpler.
-4. **+ Group baseline → GRPO:** removes PPO's learned value network. Uses the mean reward across a group of rollouts for the same question as the baseline instead.
-5. **+ DAPO tweaks:** four practical fixes for large-scale, long chain-of-thought training (asymmetric clip, dynamic sampling, token-level normalization, overlong reward shaping).
+2. **+ Importance sampling → TRPO:** reuse a batch for several steps, with a limit on how far the policy can move.
+3. **+ PPO clip:** replace TRPO's expensive limit with a one-line clamp.
+4. **+ Group baseline → GRPO:** replace PPO's second network with the group's mean reward.
+5. **+ DAPO tweaks:** four practical fixes for long chain-of-thought training.
 
 ![The family tree: REINFORCE, then importance sampling, TRPO, PPO, GRPO and DAPO, each adding one fix to the one before](/blog/rl/family_tree.png)
 
-*If that felt like a lot, don't worry, we'll walk through each one step by step.*
-
 #### 6.1.1 REINFORCE: the base case
 
-REINFORCE is the original policy gradient algorithm; everything else in this tree is a fix on top of it. The whole loop:
+This is the algorithm from §4:
 
-1. **Sample rollouts.** Let the current model attempt a batch of questions; each attempt is one trajectory.
-2. **Score them.** Run the reward function on each: for GSM8K, 1.0 if the final number matches, else 0.0.
-3. **Update.** For each token in each rollout, take the gradient of its log-probability (the direction that makes that token more likely) and scale it by the rollout's **reward**. Sum over all tokens and rollouts, step.
+1. **Sample.** Let the model attempt a batch of questions.
+2. **Score.** Give each attempt a reward: 1 if the final number is right, else 0.
+3. **Update.** Scale each token's gradient by its rollout's reward, add them up, and take a step.
 
-The core insight, which §4 derived: **it's the SFT cross-entropy gradient, scaled by a reward instead of treating every token as correct.** With a 0/1 reward that means a correct rollout (reward = 1) gets all its tokens pushed up, and a wrong rollout (reward = 0) contributes nothing: its gradient is multiplied by zero. Run enough questions through it and the distribution concentrates on the reasoning paths that work.
-
-**The limitation that leads to the next step.** REINFORCE is strictly **on-policy**: the gradient is only valid for the exact model that generated the rollouts. The instant you step, the model changes and the rollouts in your hand are stale: reusing them for a second step would bias the gradient. So one batch of rollouts (for example 16 questions × 16 answers = 256 rollouts) buys exactly **one** gradient step, computed on all 256 together, and then must be discarded. Since generating rollouts is the expensive part (decoding tokens one at a time, across many samples), spending all that compute on a single update is wasteful, and that is what the next node fixes.
+**The limitation: one batch buys one step.** The gradient is only valid for the exact model that generated the rollouts. This is called being **on-policy**. After one step the model has changed, so the rollouts are stale and must be thrown away. If you sampled 16 questions × 16 answers = 256 rollouts, all of that pays for a single update. Generating rollouts is the slow, expensive part, so this is wasteful.
 
 #### 6.1.2 Importance sampling: fixes "a batch is only good for one step"
 
-(Not an algorithm on its own: it's the fix the next three are built on, so it comes first.)
+This isn't an algorithm on its own. It's the fix the next three are built on.
 
-We want to take several gradient steps per batch, since rollouts are expensive to generate. The naive way, just keep stepping on the same data, is wrong in a way that is easy to miss: after the first step the model has moved, so you're now training on samples drawn by an *older* version of itself. The gradient is biased, and nothing warns you.
+We want several gradient steps per batch. But after the first step, the rollouts come from an *older* version of the model, so the gradient is biased. The fix is to reweight each token by how much more or less likely the new model is to pick it:
 
-The fix is one of the oldest tricks in statistics. If you have samples from an old distribution but want the average under a new one, reweight each sample by how much more (or less) likely the new model makes it:
+$$\text{ratio} = \frac{\pi_\text{new}(a)}{\pi_\text{old}(a)}$$
 
-$$\text{ratio} = \frac{\pi_\text{new}(a)}{\pi_\text{old}(a)} \quad\text{"how much more likely is this token now than when I sampled it?"}$$
+A token that is now 1.5× as likely counts 1.5×. One that is half as likely counts 0.5×. This corrects most of the bias, as long as the new policy stays close to the old one.
 
-A token that's become 1.5× as likely since sampling counts 1.5×; one that's become half as likely counts 0.5×. Reweighting every token this way corrects most of the bias, as long as the new policy stays close to the old one, and stale data becomes usable again. So REINFORCE's objective `reward · logp` simply becomes `reward · ratio`. That's the whole idea.
+The objective changes from `reward · logp` to `reward · ratio`. The gradient barely changes. Using the §4.4 trick, with $\pi_\text{old}$ held constant:
 
-And it barely touches the gradient. Differentiating the ratio with the same `∇p = p·∇log p` identity from §4.4 (with $\pi_\text{old}$ held constant) gives:
+$$\nabla\,\text{ratio} = \frac{\nabla\pi_\text{new}}{\pi_\text{old}} = \text{ratio}\cdot\nabla\log\pi_\text{new}$$
 
-$$\nabla\,\text{ratio} = \frac{\nabla\pi_\text{new}}{\pi_\text{old}} = \frac{\pi_\text{new}\cdot\nabla\log\pi_\text{new}}{\pi_\text{old}} = \text{ratio}\cdot\nabla\log\pi_\text{new}$$
-
-so REINFORCE's per-token gradient `reward · ∇logp` becomes `reward · ratio · ∇logp`, the very same gradient, with the ratio added as a reweighting factor.
-
-In code it's a one-line change, and you compute the ratio in log-space for stability:
+So it's the REINFORCE gradient with the ratio as an extra factor. In code:
 
 ```python
-logp   = -cross_entropy(logits, targets)   # log π_new, same forward pass as REINFORCE/SFT
-ratio  = torch.exp(logp - logp_old)        # = π_new/π_old; logp_old logged at sampling, detached
+logp   = -cross_entropy(logits, targets)   # log π_new, same forward pass as SFT
+ratio  = torch.exp(logp - logp_old)        # π_new/π_old; logp_old saved at sampling
 pg_obj = (ratio * rewards).sum()           # was: (logp * rewards).sum()
 ```
 
-The model outputs log-probabilities, so `π_new/π_old` is computed as `exp(logp - logp_old)`: subtract in log-space, exponentiate once. This avoids numerical underflow from multiplying hundreds of tiny per-token probabilities directly.
-
-When do you need this? On the *first* step, before the model has moved, `π_new = π_old`, so every ratio is exactly 1 and `reward · ratio · ∇logp` collapses straight back to plain REINFORCE. The ratio only matters from the *second* step onward, once you reuse the batch and the two policies have drifted apart. If you take exactly one gradient step per batch and then resample fresh, the ratio is always 1, and you can use the plain on-policy objective without ever computing one.
+On the first step the two models are identical, so every ratio is 1 and this is plain REINFORCE. The ratio only matters from the second step on.
 
 #### 6.1.3 TRPO: fixes "a reused-data step can leap too far"
 
-Reusing a batch, the previous fix, creates a new problem. The moment the current policy drifts from the one that generated the data, the ratio stops being near 1: a token the old model thought unlikely but the new one now favors produces a *huge* ratio, the gradient's variance grows very large, and one oversized step can break the model. So we need a cap: don't let the policy move *too far* in a single round of reuse.
+Reusing a batch creates a new problem. As the model drifts from the one that generated the data, some ratios get huge, and one oversized step can break the model. So we need to limit how far it moves.
 
-The obvious cap is a small fixed learning rate, but that doesn't work reliably. The same step size in weight space can be a tiny behavioral change in one part of training and a catastrophic one later, the model suddenly starts repeating tokens or producing nonsense. Weight distance and behavioral distance aren't the same thing. We need to budget steps by how far the model's *behavior* moves, not by how far the *weights* move. And to do that we need a way to measure "how different are two policies", which is the **KL divergence**.
+A small learning rate isn't a reliable limit. The same change in the weights can barely affect the model at one point in training and wreck it at another. What we need to limit is the change in **behavior**, and we measure that with **KL divergence**.
 
-> **Quick aside: what is "KL Divergence"?** Everyone uses it to mean "how different are two probability distributions," and that's all it is. Say at one position the old policy thinks the next token is `{cat: 0.6, dog: 0.4}` and the new one thinks `{cat: 0.5, dog: 0.5}`. KL gives you a single number for how far apart those two opinions are: `0` if identical, growing as they diverge. The formula is just a weighted average of the log-ratio of the two probabilities:
+> **What is KL divergence?** One number for how different two probability distributions are. It is 0 if they are identical and grows as they move apart. It averages the log-ratio of the two probabilities over all tokens $v$ in the vocabulary, weighted by how often $p$ picks each one:
 >
 > $$\text{KL}(p \,\|\, q) = \sum_{v \in V} p(v)\,\log\frac{p(v)}{q(v)}$$
->
-> Read it as: for each possible token $v$, look at how many times more (or less) likely $p$ thinks it is versus $q$, that's $\log\frac{p(v)}{q(v)}$, and average those log-ratios, weighting by how often $p$ actually produces that token. If $p$ and $q$ agree everywhere, every ratio is 1, every log is 0, and the sum is 0.
->
-> For an LLM the "distribution" is the next-token softmax, so you compute this sum **over the whole vocabulary at one position**, then **add it up across all positions** in the sequence to get the KL for the whole response. (Computing the full vocab sum for every token, for two models, is expensive, so in practice people estimate it from just the *sampled* token's probabilities, but the exact definition is the sum above.)
 
-With KL as the measure, **TRPO** (Trust Region Policy Optimization) states its rule in one line: **never let a single update change the policy by more than a fixed KL budget**, say $\text{KL} = 0.01$. The catch is the weight-vs-behavior gap from above: the same step size in weight space produces a different amount of behavioral change depending on where you are in training. So you can't just pick a fixed step size and know you're staying inside the KL budget. TRPO has to *estimate* how much behavior changes per unit of weight movement at the current point, and then step accordingly.
-
-The mechanics of how TRPO estimates and enforces this budget (Fisher Information Matrix, conjugate gradient, line search) are beyond the scope of this post, the details are in the [original paper](https://arxiv.org/abs/1502.05477). What matters here is that it works but it's expensive. That cost is why people moved to PPO, which drops that machinery and gets most of the benefit with a one-line clamp.
+**TRPO** (Trust Region Policy Optimization) has one rule: **no update may change the policy by more than a fixed KL budget**, say 0.01. It works, but enforcing the budget takes expensive second-order math (the details are in the [original paper](https://arxiv.org/abs/1502.05477)). That cost is why people moved to PPO.
 
 #### 6.1.4 PPO: fixes "TRPO's second-order math is too expensive"
 
-**PPO** (Proximal Policy Optimization) is the cheaper approximation that replaced TRPO in practice. It keeps §6.1.2's reusable ratio objective but makes two moves: weight each token by a proper **advantage** instead of the raw reward, and replace TRPO's curvature math with a simple **clip**. Take them in turn.
+**PPO** (Proximal Policy Optimization) keeps the ratio from §6.1.2 and makes two changes: it uses an **advantage** instead of the raw reward, and it replaces TRPO's math with a simple **clip**.
 
 **1. The advantage, and the critic that produces it**
 
-PPO uses a learned baseline: a second network called the **critic** (or value network) that takes the current state, the prompt plus tokens generated so far, and predicts how much reward to expect from here. The advantage is then "what you actually got minus what the critic predicted." A positive advantage means the rollout did better than expected; negative means it did worse. PPO further refines this into per-token advantages using **GAE** (Generalized Advantage Estimation), which assigns credit more carefully across individual tokens rather than giving every token the same global number. A full treatment of GAE is out of scope here; see the [GAE paper](https://arxiv.org/abs/1506.02438) and the [PPO paper](https://arxiv.org/abs/1707.06347). The key **cost**: the critic is an extra model to train alongside the policy. If it is a separate network the size of the policy, it roughly doubles memory and compute. GRPO removes it next.
+PPO gets its baseline from a second network, the **critic**. It reads the prompt and the tokens so far and predicts the reward. The advantage is what you actually got minus what the critic predicted. PPO also spreads credit across individual tokens with **GAE** (Generalized Advantage Estimation), which is out of scope here; see the [GAE](https://arxiv.org/abs/1506.02438) and [PPO](https://arxiv.org/abs/1707.06347) papers.
 
 ![PPO for LLMs: the policy generates a response; a frozen reference model gives a KL penalty, the reward scores the answer, and a trained critic predicts expected reward; these combine into advantages, the clipped PPO loss updates the policy, and the critic is trained on actual returns](/blog/rl/ppo_models.png)
 
 **2. The clip, a cheap stand-in for TRPO's trust region**
 
-Rather than measure KL and solve for a step size, PPO removes the reward for pushing any token's ratio outside $[1-\epsilon,\,1+\epsilon] = [0.8,\,1.2]$ (with $\epsilon \approx 0.2$):
+PPO stops rewarding a token once its ratio leaves $[1-\epsilon,\,1+\epsilon]$, which is $[0.8,\,1.2]$ for the usual $\epsilon = 0.2$:
 
 $$\mathcal{L}^{\text{PPO}} = \min\!\left(\underbrace{\text{ratio} \cdot A}_{\text{term 1: unclipped}},\ \underbrace{\text{clip}(\text{ratio},\ 1{-}\epsilon,\ 1{+}\epsilon) \cdot A}_{\text{term 2: clipped}}\right)$$
 
-Term 1 is the plain importance-sampling objective from §6.1.2: no clamping, ratio can go anywhere. Term 2 is the same thing but with the ratio hard-clamped to $[0.8, 1.2]$. The `min` picks whichever of the two is smaller.
+There are four ways a ratio can leave that range:
 
-To read the `min`, consider four cases: ratio can be inside or outside `[0.8, 1.2]`, and A can be positive or negative:
+| Token | Ratio | `min` picks | Result |
+|---|---|---|---|
+| Good ($A = 1$) | 1.5, moved the right way | min(1.5, **1.2**), clipped | Far enough, stop pushing |
+| Good ($A = 1$) | 0.6, moved the wrong way | min(**0.6**, 0.8), unclipped | Push it back up |
+| Bad ($A = -1$) | 0.6, moved the right way | min(−0.6, **−0.8**), clipped | Far enough, stop pushing |
+| Bad ($A = -1$) | 1.5, moved the wrong way | min(**−1.5**, −1.2), unclipped | Push it back down |
 
-1. **Positive trajectory, ratio strongly above 1** (A>0, ratio>1.2, token's prob rose past the boundary): `min(1.5·A, 1.2·A) = 1.2·A`, picks the clipped term, gradient zero, stop pushing. ✓
-2. **Negative trajectory, ratio strongly above 1** (A<0, ratio>1.2, model *increased* a bad token's prob): `min(1.5·(−1), 1.2·(−1)) = min(−1.5, −1.2) = −1.5`, picks the *unclipped* term, gradient flows, corrects back down. ✓
-3. **Negative trajectory, ratio strongly below 1** (A<0, ratio<0.8, token's prob fell past the boundary): `min(0.6·(−1), 0.8·(−1)) = min(−0.6, −0.8) = −0.8`, picks the clipped term, gradient zero, stop suppressing. ✓
-4. **Positive trajectory, ratio strongly below 1** (A>0, ratio<0.8, model *decreased* a good token's prob): `min(0.6·A, 0.8·A) = 0.6·A`, picks the *unclipped* term, gradient flows, corrects back up. ✓
-
-The pattern: **clipping only kicks in when the ratio moved in the same direction as the advantage (a beneficial update that's gone far enough). When the ratio moved in the wrong direction, a mistake, the `min` picks the unclipped term and lets the gradient fix it.** With just the clipped term, cases 2 and 4 would have zero gradient and the mistakes would go uncorrected.
+**The clip stops updates that have gone far enough, but never blocks a correction.** That is why the `min` is there. With the clipped term alone, the two wrong-way rows would have zero gradient and the mistakes would stay.
 
 ![The PPO objective as a function of the ratio, for a positive and a negative advantage: flat where a helpful update has gone far enough, sloped where a harmful one must be corrected](/blog/rl/ppo_clip.png)
 
-Another way to see it: `min(ratio·A, clip·A)` is always ≤ `ratio·A`, making it a **pessimistic lower bound** on the unclipped objective: you never over-claim progress, but you never block corrections. The result is a first-order version of TRPO's trust region, with no KL computed and no line search.
+**The payoff** is what we wanted all along: several safe gradient steps from each expensive batch.
 
-**The payoff** is the data reuse we were after all along: with the clip as a limit you can safely run *several* gradient steps over the same batch of rollouts before throwing it out and resampling. Getting many safe steps from each expensive batch is the main benefit of PPO.
-
-One more thing usually bundled into PPO-for-LLMs, while we're here: the **KL-to-reference penalty.** Bounding the step size stops *blow-ups*, but not a slower failure: over many steps a policy chasing a loose or learned reward will drift toward degenerate text that scores high and reads like nonsense ("reward hacking"). The fix is to keep a *frozen copy* of the original SFT model and add a penalty for drifting too far from *it*. Careful: this is a **different KL from TRPO's**, and the two are easy to confuse; TRPO bounds the gap between *consecutive* policies (step to step), while this one anchors to a *fixed* reference for the whole run. One limits how fast you move; the other keeps you near the starting model. (This one is a soft penalty; TRPO's is a hard limit.)
+**One extra: the KL-to-reference penalty.** The clip limits each round of updates, but over many rounds the model can still drift into text that scores well and reads like nonsense (**reward hacking**). So PPO for LLMs usually keeps a frozen copy of the SFT model and adds a penalty for moving away from it. This is not TRPO's KL. TRPO limits how far you move per update. This one keeps you near where you started.
 
 #### 6.1.5 GRPO: fixes "PPO needs a costly second network (the critic)"
 
-Step back and look at what that critic costs. It's a second model roughly as large as the policy, which for LLMs means it **roughly doubles your memory footprint and a big chunk of your compute**: you're forwarding *and* backpropagating two giant networks every step. It has to be trained, so it adds its own loss and hyperparameters. And it's a circular problem: early in training the critic's predictions are poor, so your advantages are poor, so the policy gets noisy updates, and a critic that mis-estimates can destabilize the whole run.
+A critic is often as large as the policy, which roughly doubles training memory and compute. It also has to be trained, and early on its predictions are poor, so the policy gets noisy updates.
 
-**GRPO** (Group Relative Policy Optimization) addresses that and **removes the critic.** It still needs a baseline, but recall *why* we wanted one (the variance section): just to know whether a rollout did better or worse than "typical for this question." GRPO gets that for free from rollouts it's already generating: sample a **group** of $G$ completions per question and use the group's **mean reward** as the baseline. No value network, no GAE, no second model. That's the `rewards - rewards.mean()` we built earlier, the "critic" replaced by an empirical average over samples you were taking anyway. Compared with PPO using a separate critic of the same size, this **cuts memory and model FLOPs by roughly half** and removes the critic-instability failure mode entirely. The trade: you now need *several* completions per question to estimate that mean, costing extra sampling, but sampling is cheap next to running a second network. GRPO keeps PPO's clip and usually the KL-to-reference penalty; the *only* thing it removes is the critic.
+**GRPO** (Group Relative Policy Optimization) **removes the critic.** The baseline only has to say what is typical for this question, and the group mean from §5 already does that: `rewards - rewards.mean()`. The trade is that you need several rollouts per question. GRPO keeps PPO's clip and usually the KL-to-reference penalty.
 
 #### 6.1.6 DAPO: fixes "scaling up long-reasoning runs"
 
-**DAPO** (Decoupled Clip and Dynamic sampling Policy Optimization, from ByteDance) is GRPO plus four fixes. Each one solves a specific problem that shows up when you train long-reasoning models at scale. The full details are in the [DAPO paper](https://arxiv.org/abs/2503.14476). Here is the problem and the fix for each.
+**DAPO** (Decoupled Clip and Dynamic sampling Policy Optimization, from ByteDance) is GRPO plus four fixes for training long-reasoning models at scale. The full details are in the [DAPO paper](https://arxiv.org/abs/2503.14476).
 
-1. **Clip-Higher.** *Problem:* the clip $[0.8, 1.2]$ caps how much a token's probability can grow in one update. A rare token at 1% can reach 1.2% at most, so good but unlikely tokens rise very slowly. The model settles on a few confident answers and stops exploring. *Fix:* raise only the upper bound (the paper uses 1.28) and keep the lower bound at 0.8.
+1. **Clip-Higher.** *Problem:* the clip caps how much a token's probability can grow in one update. A rare token at 1% can only reach 1.2%, so good but unlikely tokens rise very slowly and the model stops exploring. *Fix:* raise only the upper bound (the paper uses 1.28) and keep the lower one at 0.8.
 
-2. **Dynamic Sampling.** *Problem:* if every answer in a group gets the same reward (all right or all wrong), every advantage is zero. The group gives no gradient, and its rollouts are wasted. *Fix:* drop these groups and keep sampling new questions until the batch is full of groups with mixed results.
+2. **Dynamic Sampling.** *Problem:* if every answer in a group is right, or every one is wrong, all the advantages are zero and the rollouts are wasted. *Fix:* drop these groups and keep sampling until the batch is full of mixed ones.
 
-3. **Token-Level Loss.** *Problem:* GRPO averages the loss within each response first, so a 50-token response and a 500-token response count the same. Each token in the long response then gets a tenth of the weight. Good long reasoning is under-rewarded, and bad long output such as repetition is under-punished. *Fix:* average over all tokens in the batch, so every token counts the same.
+3. **Token-Level Loss.** *Problem:* GRPO averages the loss within each response first, so each token in a 500-token response gets a tenth of the weight of one in a 50-token response. Good long reasoning is under-rewarded, and long repetition is under-punished. *Fix:* average over all tokens in the batch.
 
-4. **Overlong Reward Shaping.** *Problem:* a response that hits the length limit is cut off and usually gets a penalty. But the reasoning before the cut may have been good, so the penalty is noise in the reward. *Fix:* either leave truncated responses out of the loss, or use a soft penalty that grows gradually as a response gets close to the limit.
+4. **Overlong Reward Shaping.** *Problem:* a response cut off at the length limit usually gets a penalty, even if its reasoning was good. That adds noise to the reward. *Fix:* leave these responses out of the loss, or use a soft penalty that grows as a response nears the limit.
 
-These fixes matter most for long chain-of-thought training at scale. For short tasks with a clean, checkable reward, you can usually skip them.
+For short tasks with a clean, checkable reward, you can usually skip these.
 
 #### 6.1.7 A side branch, DPO: when there's no checkable answer
 
