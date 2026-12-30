@@ -315,7 +315,7 @@ for x in loader:
 
 **The result.** In a ViT, the CLS token's attention weights record which patches it reads from when it builds its summary. Plot those weights for a trained DINO model as a heatmap, and the heatmap traces the main object against its background cleanly: with **no labels and no segmentation supervision, the model has learned to segment objects**. CLIP's encoder cannot tell you where the dog *is*; it was never asked. DINO was never asked either, but matching views across aggressive crops apparently *requires* knowing what is foreground. This showed that Route B learns things labels don't teach.
 
-![A pretrained DINO ViT-S/16 run on this post's hero image: the CLS attention heatmap and its overlay both pick out the robot against the cluttered workshop](/blog/image-embeddings/dino_attention_hero.png)
+![A pretrained DINO ViT-S/16 run on this post's hero image: the CLS attention heatmap and its overlay both pick out the robot against the cluttered workshop](/blog/image-embeddings/dino_attention_hero.jpg)
 
 **Fig. 10:** *A pretrained DINO ViT-S/16 run on the robot image from the top of this post, using the visualization from [Caron et al., 2021](https://arxiv.org/abs/2104.14294). Middle: the final layer's CLS-token attention over patches, averaged across heads. Right: the same map overlaid on the image. Nothing ever told the model the robot is the subject; separating foreground from clutter came out of training on its own.*
 

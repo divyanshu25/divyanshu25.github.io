@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { profile } from "@/data/profile";
+import { pageMetadata } from "@/data/metadata";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+
+export const metadata = pageMetadata({
+  title: "Research & Patents",
+  description: "Papers and US patents on creative AI, vision-language models, cultural adaptation, and machine translation.",
+  path: "/research/",
+});
 
 export default function ResearchPage() {
   const papers = profile.publications.filter((p) => !p.venue.includes("Patent"));

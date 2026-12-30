@@ -11,6 +11,7 @@ import rehypeHighlight from "rehype-highlight";
 import rehypeSlug from "rehype-slug";
 import GithubSlugger from "github-slugger";
 import { posts } from "@/data/posts";
+import { pageMetadata } from "@/data/metadata";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import TableOfContents from "@/components/TableOfContents";
@@ -21,6 +22,19 @@ export async function generateStaticParams() {
   return posts.map((post) => ({
     id: post.id,
   }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const post = posts.find((p) => p.id === id);
+  if (!post) return {};
+  return pageMetadata({
+    title: post.title,
+    description: post.summary,
+    path: `/blog/${post.id}/`,
+    image: post.heroImage,
+    publishedTime: post.date,
+  });
 }
 
 // Build a table of contents from the h2/h3 headings, generating anchor slugs that

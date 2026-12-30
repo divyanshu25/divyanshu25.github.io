@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { projects } from "@/data/projects";
+import ReactMarkdown from "react-markdown";
+import { pageMetadata } from "@/data/metadata";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 
@@ -8,6 +10,17 @@ export async function generateStaticParams() {
   return projects.map((project) => ({
     id: project.id,
   }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const project = projects.find((p) => p.id === id);
+  if (!project) return {};
+  return pageMetadata({
+    title: project.title,
+    description: project.summary,
+    path: `/projects/${project.id}/`,
+  });
 }
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -106,13 +119,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             )}
           </div>
 
-          <div className="prose prose-lg max-w-none">
+          <div className="max-w-none">
             <div className="bg-[var(--accent-bg)] p-6 rounded-lg mb-8 border border-[var(--accent-border)]">
               <p className="text-lg text-[var(--text-secondary)] font-medium">{project.summary}</p>
             </div>
 
-            <div className="text-[var(--text-secondary)] whitespace-pre-line leading-relaxed">
-              {project.description}
+            <div className="blog-content">
+              <ReactMarkdown>{project.description}</ReactMarkdown>
             </div>
           </div>
         </article>

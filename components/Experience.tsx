@@ -60,7 +60,7 @@ const experience = [
 
 export default function Experience() {
   return (
-    <section id="experience" className="relative py-6 bg-[var(--bg)] overflow-hidden">
+    <section id="experience" className="relative py-8 sm:py-10 bg-[var(--bg)] overflow-hidden">
       <div className="relative max-w-7xl mx-auto px-6 sm:px-8 lg:px-16">
         <div className="mb-4 sm:mb-6">
           <h2 className="text-2xl font-bold text-[var(--text)] mb-1 tracking-tight">

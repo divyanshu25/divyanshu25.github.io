@@ -18,7 +18,7 @@ export const posts: Post[] = [
     summary: "A ten-second clip is 160,000 floats, and everything else is a choice about what to keep. Starting from air pressure and sampling, this post builds up to every major audio encoder: why speech dropped labels years before it was cool (wav2vec 2.0, HuBERT, WavLM, BEATs), why language supervision arrived late and split in two (Whisper, CLAP), and which encoder to reach for when. Everything derived from scratch, nothing assumed but transformers.",
     content: "",
     contentFile: "docs/audio_embeddings.md",
-    heroImage: "/blog/audio-embeddings/hero.png",
+    heroImage: "/blog/audio-embeddings/hero.jpg",
     date: "2026-08-01",
     tags: ["Audio", "Speech", "Embeddings", "CLAP", "Whisper", "HuBERT", "Self-Supervised Learning", "Deep Learning"],
     authors: ["Divyanshu Goyal"]
@@ -29,7 +29,7 @@ export const posts: Post[] = [
     summary: "Every image embedding model is an answer to one question: who gets to define what \"similar\" means? Labels, language, or the image itself. A from-scratch walk through CLIP, SigLIP, DINO and their descendants that organizes them all into one family tree, and ends with a practical map of which encoder to reach for and when.",
     content: "",
     contentFile: "docs/image_embeddings.md",
-    heroImage: "/blog/image-embeddings/hero.png",
+    heroImage: "/blog/image-embeddings/hero.jpg",
     date: "2026-07-29",
     tags: ["Computer Vision", "Embeddings", "CLIP", "SigLIP", "DINOv2", "Self-Supervised Learning", "Deep Learning"],
     authors: ["Divyanshu Goyal"]
@@ -40,7 +40,7 @@ export const posts: Post[] = [
     summary: "A ground-up derivation of how RL works for LLMs: starting from why SFT hits a ceiling, through the policy gradient theorem, the log-derivative trick, REINFORCE, baselines, GRPO and beyond...",
     content: "",
     contentFile: "docs/rl_basics.md",
-    heroImage: "/blog/rl/hero.png",
+    heroImage: "/blog/rl/hero.jpg",
     date: "2026-06-14",
     tags: ["Reinforcement Learning", "LLMs", "GRPO", "Policy Gradient", "Deep Learning"],
     authors: ["Divyanshu Goyal"]
@@ -51,7 +51,7 @@ export const posts: Post[] = [
     summary: "How to set a transformer's architecture, batch size, learning rate, weight decay and training length from one integer, depth. Covers why most (n_layer, n_embed, n_head) configs are bad, Chinchilla token ratios, Power Lines batch scaling, square-root learning rate scaling, and weight decay from the AdamW timescale, with a worked example from depth 12 to 24.",
     content: "",
     contentFile: "docs/scaling_transformers.md",
-    heroImage: "/blog/scaling-transformers/hero.png",
+    heroImage: "/blog/scaling-transformers/hero.jpg",
     date: "2026-03-06",
     tags: ["Transformers", "Scaling", "LLMs", "Training", "Deep Learning", "Scaling Laws"],
     authors: ["Divyanshu Goyal"]
@@ -62,7 +62,7 @@ export const posts: Post[] = [
     summary: "Six changes that raised GPU utilization when training a GPT-2 scale model: TF32, BF16 mixed precision, torch.compile, Flash Attention, DataLoader workers, and pinned memory with non-blocking copies. What each one does at the hardware level, with the code.",
     content: "",
     contentFile: "docs/going_fast.md",
-    heroImage: "/blog/going-fast/hero.png",
+    heroImage: "/blog/going-fast/hero.jpg",
     date: "2026-03-05",
     tags: ["LLM", "Machine Learning", "Performance Optimization", "Deep Learning", "Training"],
     authors: ["Divyanshu Goyal"]

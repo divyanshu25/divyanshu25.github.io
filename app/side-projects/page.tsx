@@ -1,13 +1,15 @@
 import Link from "next/link";
 import Image from "next/image";
 import { sideProjects } from "@/data/sideProjects";
+import { pageMetadata } from "@/data/metadata";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 
-export const metadata = {
-  title: "Side Projects | Divyanshu Goyal",
+export const metadata = pageMetadata({
+  title: "Side Projects",
   description: "Apps I build as a hobby, mostly around on-device ML.",
-};
+  path: "/side-projects/",
+});
 
 export default function SideProjectsPage() {
   return (

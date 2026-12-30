@@ -40,7 +40,7 @@ export default function Hero() {
             </div>
 
             {/* Bio */}
-            <p className={`text-base text-[var(--text-secondary)] leading-relaxed mb-6 max-w-xl ${mounted ? 'animate-fade-in' : 'opacity-0'}`} style={{ animationDelay: '0.15s' }}>
+            <p className={`text-base text-left text-[var(--text-secondary)] leading-relaxed mb-6 max-w-xl ${mounted ? 'animate-fade-in' : 'opacity-0'}`} style={{ animationDelay: '0.15s' }}>
               {profile.bio}
             </p>
 

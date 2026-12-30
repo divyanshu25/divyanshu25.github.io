@@ -1,7 +1,23 @@
 import Link from "next/link";
-import { posts } from "@/data/posts";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { posts, type Post } from "@/data/posts";
+import { pageMetadata } from "@/data/metadata";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+
+export const metadata = pageMetadata({
+  title: "Writing",
+  description: "Long-form notes on scaling transformers, training optimizations, and building high-performance ML systems.",
+  path: "/writing/",
+});
+
+function minutesToRead(post: Post) {
+  const text = post.contentFile
+    ? readFileSync(join(process.cwd(), post.contentFile), "utf-8")
+    : post.content;
+  return Math.ceil(text.split(/\s+/).length / 200);
+}
 
 export default function WritingPage() {
   return (
@@ -40,7 +56,7 @@ export default function WritingPage() {
                   </span>
                   <span className="text-[var(--text-tertiary)]">&middot;</span>
                   <span className="font-mono text-xs text-[var(--text-tertiary)]">
-                    {Math.ceil(post.content.split(/\s+/).length / 200)} min read
+                    {minutesToRead(post)} min read
                   </span>
                 </div>
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { pageMetadata, SITE_NAME, SITE_URL } from "@/data/metadata";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,16 +13,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const title = "Divyanshu Goyal - Applied Scientist & ML Researcher";
+
 export const metadata: Metadata = {
-  title: "Divyanshu Goyal - Applied Scientist & ML Researcher",
-  description: "Applied Scientist at Adobe specializing in Large Language Models, Vision-Language Models, and multimodal reasoning systems. Inventor on 4 US patents and peer-reviewed research.",
-  keywords: ["Machine Learning", "Large Language Models", "Vision-Language Models", "Reinforcement Learning", "GRPO", "Evaluation", "AI Research", "Adobe"],
-  authors: [{ name: "Divyanshu Goyal" }],
-  openGraph: {
-    title: "Divyanshu Goyal - Applied Scientist & ML Researcher",
+  ...pageMetadata({
+    title,
     description: "Applied Scientist at Adobe specializing in Large Language Models, Vision-Language Models, and multimodal reasoning systems.",
-    type: "website",
-  },
+    path: "/",
+  }),
+  metadataBase: new URL(SITE_URL),
+  title: { default: title, template: `%s | ${SITE_NAME}` },
+  keywords: ["Machine Learning", "Large Language Models", "Vision-Language Models", "Reinforcement Learning", "GRPO", "Evaluation", "AI Research", "Adobe"],
+  authors: [{ name: SITE_NAME }],
 };
 
 export default function RootLayout({
