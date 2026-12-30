@@ -68,7 +68,8 @@
   overflow-x: auto;
   margin: 1.5rem 0;
 }
-.blog-content pre code {
+.blog-content pre code,
+.blog-content pre code.hljs {
   background: none;
   color: inherit;
   padding: 0;
@@ -111,6 +112,24 @@
   background: var(--bg-warm);
   color: var(--text);
   font-weight: 600;
+}
+
+/* Long file paths in inline code wrap instead of stretching the page */
+.blog-content :not(pre) > code {
+  overflow-wrap: break-word;
+}
+
+/* Wide tables scroll on phones instead of stretching the page */
+@media (max-width: 640px) {
+  .blog-content table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* The page header already shows the title */
+.blog-content > h1:first-child {
+  display: none;
 }
 
 .blog-content hr {

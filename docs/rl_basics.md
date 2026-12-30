@@ -16,12 +16,11 @@ Both of these are the same thing under the hood. **Imitation.** You show the mod
 
 That works well up to a point. But imitation can only be as good as your data.
 
-
 > **Note:** Throughout this post we'll use **GSM8K** as our running example. It's a simple problem that suits RL well. GSM8K is a dataset of 8,500 grade-school math word problems. Each one has a plain English question and a single integer answer. A typical problem looks like this:
 
 > **Question:** James has 3 bags of apples. Each bag has 6 apples. He eats 4 apples. How many apples does he have left?
 >
-> **Model's response:** James starts with 3 × 6 = 18 apples. After eating 4, he has 18 - 4 = 14. `#### 14`
+> **Model's response:** James starts with 3 × 6 = 18 apples. After eating 4, he has 18 - 4 = 14. `#### 14`
 
 The `####` marker is GSM8K's convention for the final answer. The model can write whatever reasoning it likes before it, we only check the number after `####`.
 
@@ -68,13 +67,13 @@ That's it. We parse the number after the `####` marker out of the model's comple
 
 ## 3. The core question: which tokens get credit?
 
-Say we let the model attempt a problem and it produces a 200-token solution that arrives at the right answer. Reward = 1.0. 
+Say we let the model attempt a problem and it produces a 200-token solution that arrives at the right answer. Reward = 1.0.
 
 Now what? We want to "make this work more likely." But the model didn't make one decision: it made 200 decisions, one per token. Which of those 200 tokens deserve credit for the success? The early ones that set up the approach? The arithmetic in the middle? The final number?
 
 This is the **credit assignment problem**, and it's the central difficulty of RL. The reward arrives once, at the very end, but it has to be distributed back over every decision that led to it.
 
-The answer that **policy gradients** give is simple: *don't try to be clever about it. Give every token in the trajectory the same credit: the trajectory's total reward.* Scale each token's nudge by how well its rollout did: upward for good rollouts, and downward for bad ones. Average over enough rollouts and the tokens that systematically lead to good outcomes gain probability, while the rest average out as noise.
+The answer that **policy gradients** give is simple: *don't try to be clever about it. Give every token in the trajectory the same credit: the trajectory's total reward.* Scale each token's nudge by how well its rollout did: a good rollout gets a push up, and a zero-reward one gets none. (Pushing bad rollouts down comes in §5.) Average over enough rollouts and the tokens that systematically lead to good outcomes gain probability, while the rest average out as noise.
 
 Let's make that precise.
 
@@ -177,13 +176,13 @@ That's REINFORCE. The gradient is computable because $\log \pi_\theta(a_t \mid s
 
 ### 4.7 The connection to SFT
 
-For an autoregressive decoder (like the GPT here), the SFT cross-entropy loss over one sequence is:
+For an autoregressive decoder (a GPT-style model), the SFT cross-entropy loss over one sequence is:
 
 $$\mathcal{L}_\text{SFT}(\theta) = -\sum_{t=1}^{T} \log \pi_\theta(a_t \mid a_{<t})$$
 
 where $a_t$ is the target token at position $t$ and $a_{<t}$ is everything before it (the context $s_t$). In practice you average over tokens instead of summing.
 
-Minimizing that loss is the same as maximizing $\sum_t \log \pi_\theta(a_t \mid s_t)$, so its gradient is $\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t)$: the same per-token term as in REINFORCE. So the per-token gradient in RL is **exactly the same computation as SFT**. The one difference:
+Minimizing that loss is the same as maximizing $\sum_t \log \pi_\theta(a_t \mid s_t)$, so its gradient is ${\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t)}$: the same per-token term as in REINFORCE. So the per-token gradient in RL is **exactly the same computation as SFT**. The one difference:
 
 ```
 SFT gradient:    gradient of log π  ×  1           (constant, always reinforce)
@@ -267,7 +266,7 @@ This is the algorithm from §4:
 
 #### 6.1.2 Importance sampling: fixes "a batch is only good for one step"
 
-This isn't an algorithm on its own. It's the fix the next three are built on.
+This isn't an algorithm on its own. It's the fix that TRPO, PPO, GRPO and DAPO are all built on.
 
 We want several gradient steps per batch. But after the first step, the rollouts come from an *older* version of the model, so the gradient is biased. The fix is to reweight each token by how much more or less likely the new model is to pick it:
 
@@ -313,7 +312,7 @@ PPO gets its baseline from a second network, the **critic**. It reads the prompt
 
 **2. The clip, a cheap stand-in for TRPO's trust region**
 
-PPO stops rewarding a token once its ratio leaves $[1-\epsilon,\,1+\epsilon]$, which is $[0.8,\,1.2]$ for the usual $\epsilon = 0.2$:
+PPO stops rewarding a token once its ratio leaves $[1-\epsilon,\,1+\epsilon]$, which is $[0.8,\,1.2]$ for the usual ${\epsilon = 0.2}$:
 
 $$\mathcal{L}^{\text{PPO}} = \min\!\left(\underbrace{\text{ratio} \cdot A}_{\text{term 1: unclipped}},\ \underbrace{\text{clip}(\text{ratio},\ 1{-}\epsilon,\ 1{+}\epsilon) \cdot A}_{\text{term 2: clipped}}\right)$$
 
@@ -356,7 +355,7 @@ For short tasks with a clean, checkable reward, you can usually skip these.
 
 #### 6.1.7 DPO: learning from "A is better than B" instead of a reward
 
-Every method above needs a score for each answer. For math that's easy: check whether the final number is right. But how do you score "is this summary good?" There is no answer to check against.
+DPO isn't the next step after DAPO. It's a side branch for a different kind of data. Every method above needs a score for each answer. For math that's easy: check whether the final number is right. But how do you score "is this summary good?" There is no answer to check against.
 
 What people can do is **compare**. Show them two answers to the same prompt $x$ and they can say which one is better. That gives a pair: a preferred answer $y_w$ (the winner) and a rejected answer $y_l$ (the loser).
 
@@ -399,7 +398,7 @@ Sample a group of attempts per question and subtract the group's mean reward. Th
 Everything else (the importance ratio, the trust region, the PPO clip, the critic, the DAPO tweaks) fixes a problem that only shows up at a particular scale or setting, so add each one when you hit that problem. If you can't score answers but can compare them, use DPO.
 
 ```
-pretraining   ->  learn language          (imitate the internet)
+pretraining   ->  learn language           (imitate the internet)
 SFT           ->  learn to be an assistant (imitate good answers)
 RL            ->  learn to be RIGHT        (try, get scored, reinforce what worked)
 ```
