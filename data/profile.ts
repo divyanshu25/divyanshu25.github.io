@@ -4,7 +4,7 @@ export const profile = {
   institution: "Georgia Tech",
   degree: "M.S. in Computer Science",
   specialization: "Machine Learning",
-  bio: "I train and evaluate multimodal LLMs at Adobe, mostly on problems with no single right answer: is this ad on brand, is this photo edit better? My work covers supervised fine-tuning, reinforcement learning (GRPO), and human preference studies, and it ships in products like GenStudio and Photoshop. I also write about AI from first principles and build iPhone apps for fun.",
+  bio: "Applied Scientist with 8+ years of experience developing and post-training multimodal LLMs and vision-language models. Specialize in solving open-ended, inherently subjective AI problems where success is defined not by a single correct answer, but by modeling nuanced human preferences, evaluating qualitative outcomes, and optimizing for alignment with human judgment. Experienced in supervised fine-tuning, reinforcement learning (GRPO), human preference optimization, and multimodal evaluation. Lead applied research and technical development at Adobe, translating novel model architectures and training methodologies into production-ready AI products.",
   
   education: [
     {
