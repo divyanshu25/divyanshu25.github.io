@@ -25,6 +25,7 @@ export const metadata: Metadata = {
   title: { default: title, template: `%s | ${SITE_NAME}` },
   keywords: ["Machine Learning", "Large Language Models", "Vision-Language Models", "Reinforcement Learning", "GRPO", "Evaluation", "AI Research", "Adobe"],
   authors: [{ name: SITE_NAME }],
+  verification: { google: "HAtZo_AfZ6H3mWvO7RFIbJVro1IFgcfgu_HMnodLo9Q" },
 };
 
 export default function RootLayout({
