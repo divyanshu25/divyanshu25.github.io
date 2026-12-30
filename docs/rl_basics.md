@@ -133,9 +133,7 @@ So $p_\theta(\tau)$ is *built from* $\pi_\theta$: it's just the product of all t
 
 The $\theta$ subscript on both is a reminder that these probabilities change when the weights change: that's what training does. A gradient step adjusts $\theta$ to make $p_\theta(\tau)$ higher for good trajectories and lower for bad ones.
 
----
-
-There's a useful identity from calculus. For any positive, differentiable function $p(\tau)$:
+**Now the trick itself.** We want the gradient of the average reward, but $\theta$ sits inside $p_\theta(\tau)$, the distribution we sample rollouts from. To estimate that gradient from samples, we need to write it as an average over rollouts. One identity from calculus lets us do that. For any positive, differentiable function $p(\tau)$:
 
 $$\nabla_\theta \, p(\tau) = p(\tau) \cdot \nabla_\theta \log p(\tau)$$
 
