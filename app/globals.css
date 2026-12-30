@@ -136,7 +136,7 @@
   line-height: 1.5;
 }
 
-/* Figures: images in the post body, with the following paragraph as caption */
+/* Figures: images in the post body, with a following "**Fig. N:** *text*" paragraph as caption */
 .blog-content img {
   display: block;
   margin: 2.25rem auto 0.8rem;
@@ -144,7 +144,7 @@
   border-radius: 8px;
 }
 
-.blog-content p:has(> img) + p {
+.blog-content p:has(> img) + p:has(> strong:first-child + em) {
   text-align: center;
   font-size: 0.82rem;
   color: var(--gray-medium);
@@ -153,7 +153,7 @@
   line-height: 1.55;
 }
 
-.blog-content p:has(> img) + p strong {
+.blog-content p:has(> img) + p:has(> strong:first-child + em) strong {
   color: var(--gray-medium);
 }
 

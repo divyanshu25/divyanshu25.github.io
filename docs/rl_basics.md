@@ -27,7 +27,7 @@ The `####` marker is GSM8K's convention for the final answer. The model can writ
 
 Now here's the problem with SFT on this task. What we actually want is for the model to **reason its way to the correct final number**. But there are hundreds of valid reasoning paths to any given answer. We might have one demonstration in our training data showing one particular path. SFT trains the model to copy *that path*. If the model tries a slightly different sequence of steps and gets the right answer, SFT would penalize it, because those aren't the exact tokens in the training example.
 
-More fundamentally: the thing we actually care about is a property of the *outcome*,  **"is the final number correct?"**, not a property of any particular string. SFT has no way to express that. SFT's only question is *"does the output match the target?"*, whereas we care about *"is the output correct?"*
+More fundamentally: the thing we actually care about is a property of the *outcome*, **"is the final number correct?"**, not a property of any particular string. SFT has no way to express that. SFT's only question is *"does the output match the target?"*, whereas we care about *"is the output correct?"*
 
 RL is the answer. Instead of showing the model the right answer, you let it try, and then tell it whether it was right.
 
@@ -74,7 +74,7 @@ Now what? We want to "make this work more likely." But the model didn't make one
 
 This is the **credit assignment problem**, and it's the central difficulty of RL. The reward arrives once, at the very end, but it has to be distributed back over every decision that led to it.
 
-The answer that **policy gradients** give is simple: *don't try to be clever about it. Give every token in the trajectory the same credit: the trajectory's total reward.* Scale each token's nudge by how well its rollout did:  upward for good rollouts, and downward for bad ones. Average over enough rollouts and the tokens that systematically lead to good outcomes gain probability, while the rest average out as noise.
+The answer that **policy gradients** give is simple: *don't try to be clever about it. Give every token in the trajectory the same credit: the trajectory's total reward.* Scale each token's nudge by how well its rollout did: upward for good rollouts, and downward for bad ones. Average over enough rollouts and the tokens that systematically lead to good outcomes gain probability, while the rest average out as noise.
 
 Let's make that precise.
 
@@ -120,7 +120,7 @@ Before the algebra, let's make one piece of notation concrete: **what is $p_\the
 
 It's the probability that your model (with weights $\theta$) generates that specific sequence of tokens. The model picks one token at a time, each with some probability. The probability of the whole trajectory is the product of every token's probability given everything before it:
 
-$$p_\theta(\tau) = \pi_\theta(\text{"The"} \mid \text{question}) \times \pi_\theta(\text{"answer"} \mid \text{question, "The"}) \times \cdots \times \pi_\theta(\text{"10"} \mid \text{everything before})$$
+$$\begin{aligned} p_\theta(\tau) = {} & \pi_\theta(\text{"The"} \mid \text{question}) \times \pi_\theta(\text{"answer"} \mid \text{question, "The"}) \\ & \times \cdots \times \pi_\theta(\text{"10"} \mid \text{everything before}) \end{aligned}$$
 
 Same idea as rolling two dice: probability of rolling 3 then 5 = $\frac{1}{6} \times \frac{1}{6}$. Multiply the individual probabilities.
 
@@ -244,7 +244,7 @@ This does two things.
 
 **First, it adds the push down.** Pick $b$ to be roughly the average reward for a question, and suddenly $R(\tau) - b$ is positive for better-than-average rollouts and *negative* for worse-than-average ones. Now the gradient pushes good rollouts up **and bad rollouts down**, so both halves of the signal are used. The quantity $R(\tau) - b$ gets a name: the **advantage**. It stops asking "was this rollout good?" and starts asking a more useful question: "was this rollout better or worse than what I'd normally do here?"
 
-**Second, it adds no bias.** You might worry: we just changed the weights on every rollout — doesn't that corrupt what we're optimizing? No, because subtracting $b$ doesn't change the *expected* gradient. To see why, expand the new objective by linearity of expectation:
+**Second, it adds no bias.** You might worry: we just changed the weights on every rollout, doesn't that corrupt what we're optimizing? No, because subtracting $b$ doesn't change the *expected* gradient. To see why, expand the new objective by linearity of expectation:
 
 $$\mathbb{E}\big[(R(\tau) - b)\,\nabla_\theta \log p_\theta\big] = \underbrace{\mathbb{E}\big[R(\tau)\,\nabla_\theta \log p_\theta\big]}_{\text{original REINFORCE gradient}} - \underbrace{\mathbb{E}\big[b\,\nabla_\theta \log p_\theta\big]}_{\text{= 0, proved below}}$$
 
@@ -287,7 +287,11 @@ Two details about the real algorithm.
 
 **GRPO also divides by the standard deviation.** The paper computes `(rewards - mean) / std` over the group. This puts advantages on a similar scale for every question, so no single question dominates the update.
 
-**The baseline includes the rollout's own reward.** The proof above needs a baseline that does not depend on the rollout being scored. The group mean depends on it a little, because each rollout's reward is one of the $G$ numbers being averaged. This is harmless. Nothing extra is computed: the code is still `rewards - rewards.mean()`. But that number is always exactly $(G-1)/G$ times what you would get by subtracting the mean of the *other* rollouts, which does satisfy the condition. Every advantage is shrunk by the same constant factor, so the gradient points the same way and is slightly smaller. The learning rate absorbs the difference.
+**The baseline includes the rollout's own reward.** The proof above needs a baseline that does not depend on the rollout being scored, but the group mean includes that rollout's own reward $R_i$. This is harmless, because it only rescales the advantage:
+
+$$R_i - \text{mean(all)} = \frac{G-1}{G}\,\big(R_i - \text{mean(others)}\big)$$
+
+For example, take $G = 4$ with rewards $1, 0, 0, 0$. For the first rollout, the left side is $1 - 0.25 = 0.75$, and the right side is $\frac{3}{4}(1 - 0) = 0.75$. The mean of the others does satisfy the proof, and every advantage shrinks by the same factor, so the gradient points the same way on average. The learning rate absorbs the difference.
 
 Put together, one training step looks like this:
 
@@ -303,11 +307,11 @@ We've already built the entire algorithm: REINFORCE + a group-mean baseline. Tha
 
 Every node below is "the previous one **plus** a fix for the specific problem it created." Here's the whole chain; then we walk it node by node:
 
-1. **REINFORCE** — the base algorithm. One gradient step per batch of rollouts.
-2. **+ Importance sampling → TRPO** — lets you reuse a batch for multiple steps, but needs a trust region to stop the policy from drifting too far.
-3. **+ PPO clip** — replaces TRPO's expensive second-order trust region with a cheap one-line clamp. Similar protection, much simpler.
-4. **+ Group baseline → GRPO** — removes PPO's learned value network. Uses the mean reward across a group of rollouts for the same question as the baseline instead.
-5. **+ DAPO tweaks** — four practical fixes for large-scale, long chain-of-thought training (asymmetric clip, dynamic sampling, token-level normalization, overlong reward shaping).
+1. **REINFORCE:** the base algorithm. One gradient step per batch of rollouts.
+2. **+ Importance sampling → TRPO:** lets you reuse a batch for multiple steps, but needs a trust region to stop the policy from drifting too far.
+3. **+ PPO clip:** replaces TRPO's expensive second-order trust region with a cheap one-line clamp. Similar protection, much simpler.
+4. **+ Group baseline → GRPO:** removes PPO's learned value network. Uses the mean reward across a group of rollouts for the same question as the baseline instead.
+5. **+ DAPO tweaks:** four practical fixes for large-scale, long chain-of-thought training (asymmetric clip, dynamic sampling, token-level normalization, overlong reward shaping).
 
 ![The family tree: REINFORCE, then importance sampling, TRPO, PPO, GRPO and DAPO, each adding one fix to the one before](/blog/rl/family_tree.png)
 
@@ -377,22 +381,26 @@ The mechanics of how TRPO estimates and enforces this budget (Fisher Information
 
 **PPO** (Proximal Policy Optimization) is the cheaper approximation that replaced TRPO in practice. It keeps §6.1.2's reusable ratio objective but makes two moves: weight each token by a proper **advantage** instead of the raw reward, and replace TRPO's curvature math with a simple **clip**. Take them in turn.
 
-**1. The advantage: and the critic that produces it.** PPO uses a learned baseline: a second network called the **critic** (or value network) that takes the current state, the prompt plus tokens generated so far, and predicts how much reward to expect from here. The advantage is then "what you actually got minus what the critic predicted." A positive advantage means the rollout did better than expected; negative means it did worse. PPO further refines this into per-token advantages using **GAE** (Generalized Advantage Estimation), which assigns credit more carefully across individual tokens rather than giving every token the same global number. A full treatment of GAE is out of scope here; see the [GAE paper](https://arxiv.org/abs/1506.02438) and the [PPO paper](https://arxiv.org/abs/1707.06347). The key **cost**: the critic is an extra model to train alongside the policy. If it is a separate network the size of the policy, it roughly doubles memory and compute. GRPO removes it next.
+**1. The advantage, and the critic that produces it**
+
+PPO uses a learned baseline: a second network called the **critic** (or value network) that takes the current state, the prompt plus tokens generated so far, and predicts how much reward to expect from here. The advantage is then "what you actually got minus what the critic predicted." A positive advantage means the rollout did better than expected; negative means it did worse. PPO further refines this into per-token advantages using **GAE** (Generalized Advantage Estimation), which assigns credit more carefully across individual tokens rather than giving every token the same global number. A full treatment of GAE is out of scope here; see the [GAE paper](https://arxiv.org/abs/1506.02438) and the [PPO paper](https://arxiv.org/abs/1707.06347). The key **cost**: the critic is an extra model to train alongside the policy. If it is a separate network the size of the policy, it roughly doubles memory and compute. GRPO removes it next.
 
 ![PPO for LLMs: the policy generates a response; a frozen reference model gives a KL penalty, the reward scores the answer, and a trained critic predicts expected reward; these combine into advantages, the clipped PPO loss updates the policy, and the critic is trained on actual returns](/blog/rl/ppo_models.png)
 
-**2. The clip: a cheap stand-in for TRPO's trust region.** Rather than measure KL and solve for a step size, PPO removes the reward for pushing any token's ratio outside $[1-\epsilon,\,1+\epsilon] = [0.8,\,1.2]$ (with $\epsilon \approx 0.2$):
+**2. The clip, a cheap stand-in for TRPO's trust region**
 
-$$\mathcal{L}^{\text{PPO}} = \min\!\left(\underbrace{\text{ratio} \cdot A}_{\text{term 1: unclipped}},\quad \underbrace{\text{clip}(\text{ratio},\ 1{-}\epsilon,\ 1{+}\epsilon) \cdot A}_{\text{term 2: ratio clamped to } [0.8,\,1.2]}\right), \quad \epsilon = 0.2$$
+Rather than measure KL and solve for a step size, PPO removes the reward for pushing any token's ratio outside $[1-\epsilon,\,1+\epsilon] = [0.8,\,1.2]$ (with $\epsilon \approx 0.2$):
+
+$$\mathcal{L}^{\text{PPO}} = \min\!\left(\underbrace{\text{ratio} \cdot A}_{\text{term 1: unclipped}},\ \underbrace{\text{clip}(\text{ratio},\ 1{-}\epsilon,\ 1{+}\epsilon) \cdot A}_{\text{term 2: clipped}}\right)$$
 
 Term 1 is the plain importance-sampling objective from §6.1.2: no clamping, ratio can go anywhere. Term 2 is the same thing but with the ratio hard-clamped to $[0.8, 1.2]$. The `min` picks whichever of the two is smaller.
 
 To read the `min`, consider four cases: ratio can be inside or outside `[0.8, 1.2]`, and A can be positive or negative:
 
-- **Positive trajectory, ratio strongly above 1** (A>0, ratio>1.2, token's prob rose past the boundary): `min(1.5·A, 1.2·A) = 1.2·A`, picks the clipped term, gradient zero, stop pushing. ✓
-- **Negative trajectory, ratio strongly above 1** (A<0, ratio>1.2, model *increased* a bad token's prob): `min(1.5·(−1), 1.2·(−1)) = min(−1.5, −1.2) = −1.5`, picks the *unclipped* term, gradient flows, corrects back down. ✓
-- **Negative trajectory, ratio strongly below 1** (A<0, ratio<0.8, token's prob fell past the boundary): `min(0.6·(−1), 0.8·(−1)) = min(−0.6, −0.8) = −0.8`, picks the clipped term, gradient zero, stop suppressing. ✓
-- **Positive trajectory, ratio strongly below 1** (A>0, ratio<0.8, model *decreased* a good token's prob): `min(0.6·A, 0.8·A) = 0.6·A`, picks the *unclipped* term, gradient flows, corrects back up. ✓
+1. **Positive trajectory, ratio strongly above 1** (A>0, ratio>1.2, token's prob rose past the boundary): `min(1.5·A, 1.2·A) = 1.2·A`, picks the clipped term, gradient zero, stop pushing. ✓
+2. **Negative trajectory, ratio strongly above 1** (A<0, ratio>1.2, model *increased* a bad token's prob): `min(1.5·(−1), 1.2·(−1)) = min(−1.5, −1.2) = −1.5`, picks the *unclipped* term, gradient flows, corrects back down. ✓
+3. **Negative trajectory, ratio strongly below 1** (A<0, ratio<0.8, token's prob fell past the boundary): `min(0.6·(−1), 0.8·(−1)) = min(−0.6, −0.8) = −0.8`, picks the clipped term, gradient zero, stop suppressing. ✓
+4. **Positive trajectory, ratio strongly below 1** (A>0, ratio<0.8, model *decreased* a good token's prob): `min(0.6·A, 0.8·A) = 0.6·A`, picks the *unclipped* term, gradient flows, corrects back up. ✓
 
 The pattern: **clipping only kicks in when the ratio moved in the same direction as the advantage (a beneficial update that's gone far enough). When the ratio moved in the wrong direction, a mistake, the `min` picks the unclipped term and lets the gradient fix it.** With just the clipped term, cases 2 and 4 would have zero gradient and the mistakes would go uncorrected.
 
