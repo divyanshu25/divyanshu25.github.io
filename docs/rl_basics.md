@@ -344,7 +344,7 @@ A critic is often as large as the policy, which roughly doubles training memory 
 
 **DAPO** (Decoupled Clip and Dynamic sampling Policy Optimization, from ByteDance) is GRPO plus four fixes for training long-reasoning models at scale. The full details are in the [DAPO paper](https://arxiv.org/abs/2503.14476).
 
-1. **Clip-Higher.** *Problem:* the clip caps how much a token's probability can grow in one update. A rare token at 1% can only reach 1.2%, so good but unlikely tokens rise very slowly and the model stops exploring. *Fix:* raise only the upper bound (the paper uses 1.28) and keep the lower one at 0.8.
+1. **Clip-Higher.** *Problem:* the clip caps how much a token's probability can grow in one update. The cap is a multiple (1.2×), so a rare token at 1% can only reach about 1% × 1.2 = 1.2%, while a token at 50% can reach 60%. Good but unlikely tokens rise very slowly and the model stops exploring. *Fix:* raise only the upper bound (the paper uses 1.28) and keep the lower one at 0.8.
 
 2. **Dynamic Sampling.** *Problem:* if every answer in a group is right, or every one is wrong, all the advantages are zero and the rollouts are wasted. *Fix:* drop these groups and keep sampling until the batch is full of mixed ones.
 
