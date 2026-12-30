@@ -354,25 +354,49 @@ A critic is often as large as the policy, which roughly doubles training memory 
 
 For short tasks with a clean, checkable reward, you can usually skip these.
 
-#### 6.1.7 A side branch, DPO: when there's no checkable answer
+#### 6.1.7 DPO: learning from "A is better than B" instead of a reward
 
-Everything above assumes a reward you can compute, like checking the number after `####`. Many tasks don't have one: is this reply more helpful, is this summary better? What you can collect is **preferences**: for a prompt $x$, people pick a preferred response $y_w$ over a rejected one $y_l$.
+Every method above needs a score for each answer. For math that's easy: check whether the final number is right. But how do you score "is this summary good?" There is no answer to check against.
 
-The classic recipe (RLHF) uses those pairs twice: first train a **reward model** to score responses, then run PPO against it with the KL-to-reference penalty from §6.1.4. **DPO** (Direct Preference Optimization, [Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)) shows the two stages collapse into one. For that same objective (maximize reward, stay close to the reference in KL), the best policy has a closed form, so the reward can be written in terms of the policy itself. Substituting it in leaves a simple loss on the pairs:
+What people can do is **compare**. Show them two answers to the same prompt $x$ and they can say which one is better. That gives a pair: a preferred answer $y_w$ (the winner) and a rejected answer $y_l$ (the loser).
 
-$$\mathcal{L}_\text{DPO} = -\log \sigma\Big(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_\text{ref}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_\text{ref}(y_l \mid x)}\Big)$$
+There are two ways to train on these pairs:
 
-In plain English:
+- **RLHF, two stages.** First train a **reward model** that learns to score answers from the pairs. Then run PPO using those scores as the reward.
+- **DPO, one stage.** Skip the reward model and train the LLM directly on the pairs. This is Direct Preference Optimization ([Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)).
 
-> **Raise the probability of the preferred response, lower the rejected one, both measured relative to the frozen reference model. $\beta$ sets how far the model may move from the reference.**
+**How DPO works.** Keep a frozen copy of the model from before training, called the reference $\pi_\text{ref}$. For each answer, measure how much more likely the current model makes it than the reference did:
 
-There's no reward model, no critic and no sampling during training: DPO trains on a fixed dataset of pairs, as cheaply as SFT. The trade-off is that it's **offline**. It only learns from the responses in the dataset, while REINFORCE, PPO and GRPO keep sampling and scoring the model's own new attempts. That's why verifiable tasks like math and code are usually trained with online RL, and DPO is common for preference data.
+$$\Delta(y) = \log \frac{\pi_\theta(y \mid x)}{\pi_\text{ref}(y \mid x)}$$
+
+This is positive if the answer became more likely during training and negative if it became less likely. The loss pushes the winner's $\Delta$ above the loser's:
+
+$$\mathcal{L}_\text{DPO} = -\log \sigma\big(\beta\,[\Delta(y_w) - \Delta(y_l)]\big)$$
+
+Here $\sigma$ is the sigmoid, which turns any number into a value between 0 and 1. An example with $\beta = 1$:
+
+| | $\Delta(y_w)$ | $\Delta(y_l)$ | Difference | $\sigma$ | Loss |
+|---|---|---|---|---|---|
+| Start of training (model = reference) | 0 | 0 | 0 | 0.50 | 0.69 |
+| Winner 2× as likely, loser half as likely | +0.69 | −0.69 | 1.39 | 0.80 | 0.22 |
+
+In each training step, the winner and the loser go through the model as two separate sequences in the same batch: prompt + winner, and prompt + loser. Both also go through the frozen reference. That gives four log-probabilities, which combine into one loss per pair.
+
+> **DPO makes the preferred answer more likely and the rejected one less likely, both compared with where the model started.**
+
+$\beta$ controls how far the model may move from the reference: a larger $\beta$ keeps it closer. It plays the same role as the KL penalty in §6.1.4. In fact, the paper derives this loss from the same goal RLHF has: maximize reward while staying close to the reference.
+
+**The trade-off.** DPO is cheap, because it needs no reward model, no critic and no sampling during training. But it is **offline**: it only learns from the answers already in the dataset. REINFORCE, PPO and GRPO keep generating new answers and learning from them. So DPO is common for preference data, while tasks with checkable answers, like math and code, usually use GRPO or similar methods.
 
 ---
 
-## 7. The one-paragraph version
+## 7. The short version
 
-You did SFT, which is imitation and therefore capped by your demonstrations. RL lets you optimize the *outcome* directly: let the model attempt a verifiable problem, score the attempt with a reward, and reuse your SFT cross-entropy gradient, but scaled by that reward, so successful rollouts get reinforced and failures suppressed. Sample a group of attempts per question and subtract the group's mean reward to get a low-variance **advantage** (that's the whole of "GRPO"). Everything else (the importance ratio, the trust region, the PPO clip, the value network, the DAPO tweaks) is a fix for a problem that only shows up at a particular scale or setting. Use each one when its specific problem appears, and not before.
+SFT is imitation, so it's limited by your demonstrations. RL optimizes the *outcome* directly: the model attempts a problem, a reward scores the attempt, and you apply the same cross-entropy gradient as SFT, scaled by that score.
+
+Sample a group of attempts per question and subtract the group's mean reward. This gives the **advantage**: better-than-average attempts are pushed up, worse ones are pushed down, and the updates are less noisy. That is the core idea of GRPO.
+
+Everything else (the importance ratio, the trust region, the PPO clip, the critic, the DAPO tweaks) fixes a problem that only shows up at a particular scale or setting, so add each one when you hit that problem. If you can't score answers but can compare them, use DPO.
 
 ```
 pretraining   ->  learn language          (imitate the internet)
