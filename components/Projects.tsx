@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { projects } from "@/data/projects";
 
 export default function Projects() {
@@ -21,7 +20,7 @@ export default function Projects() {
               </div>
 
               <h3 className="text-base font-bold text-[var(--text)] mb-2 leading-tight group-hover:text-[var(--accent)] transition-colors">
-                <Link href={`/projects/${project.id}`}>{project.title}</Link>
+                {project.title}
               </h3>
 
               <p className="text-sm text-[var(--text-secondary)] mb-4 leading-relaxed">
@@ -29,21 +28,14 @@ export default function Projects() {
               </p>
 
               <div className="mt-auto flex flex-wrap items-center gap-3">
-                <Link
-                  href={`/projects/${project.id}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--text)] text-white rounded-lg text-xs font-medium hover:opacity-90 transition-opacity"
-                >
-                  Details
-                </Link>
-
                 {project.link && (
                   <a
                     href={project.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-warm)] text-[var(--text)] rounded-lg text-xs font-medium border border-[var(--border)] hover:border-[var(--text-tertiary)] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--text)] text-white rounded-lg text-xs font-medium hover:opacity-90 transition-opacity"
                   >
-                    <span>Product</span>
+                    <span>View</span>
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                     </svg>
