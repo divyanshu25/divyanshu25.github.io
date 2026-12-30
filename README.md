@@ -288,7 +288,7 @@ Animation classes are defined in `app/globals.css`. Customize timing and effects
 
 ## 📄 License
 
-This project is open source and available under the [MIT License](LICENSE).
+All rights reserved. **You may not use this repository or its content to train or develop AI models.** See the [LICENSE](LICENSE) for details.
 
 ---
 
