@@ -28,7 +28,7 @@ export default function ResearchPage() {
 
           <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl text-[var(--text)] mb-4">Research & Patents</h1>
           <p className="text-[var(--text-secondary)] text-base sm:text-lg mb-10 sm:mb-16 max-w-2xl">
-            3 peer-reviewed workshop papers and 4 US patents (1 granted, 3 pending), spanning creative AI, VLMs, cultural adaptation, and machine translation.
+            3 peer-reviewed workshop papers and 6 US patent filings (1 granted, 5 pending), spanning creative AI, VLMs, cultural adaptation, and machine translation.
           </p>
 
           {/* Papers */}
@@ -72,7 +72,7 @@ export default function ResearchPage() {
                 {patents.map((pub, i) => (
                   <a
                     key={i}
-                    href={pub.link}
+                    href={pub.link ?? pub.paper}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="group block bg-[var(--bg-card)] border border-[var(--border)] rounded-xl p-5 card-hover"
@@ -86,6 +86,9 @@ export default function ResearchPage() {
                     </h3>
                     <p className="text-xs text-[var(--text-tertiary)] mb-2">{pub.authors}</p>
                     <p className="text-sm text-[var(--text-secondary)] leading-relaxed line-clamp-3">{pub.abstract}</p>
+                    {!pub.link && pub.paper && (
+                      <p className="text-sm font-medium text-[var(--accent)] mt-2">Read the related paper &rarr;</p>
+                    )}
                   </a>
                 ))}
               </div>

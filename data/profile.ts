@@ -120,11 +120,12 @@ export const profile = {
       tags: ["Machine Learning", "NLP", "Language Translation", "Localization"]
     },
     {
-      title: "Video-to-Video Culturalization Using Generative AI",
-      authors: "Akhil Eppa, Divyanshu Goyal",
-      venue: "US Patent Application (Filed)",
+      title: "Cultural Adaptation of Video Using Generative Artificial Intelligence",
+      authors: "Divyanshu Goyal, Akhil Eppa",
+      venue: "US Patent Application",
       year: "2026",
-      abstract: "Filed with the USPTO; details will follow publication.",
+      abstract: "Adapts a video to a target region's culture. Key frames are described as text, cultural concepts are identified in them, and predefined cultural guidelines are used to rewrite the image and video descriptions. A culturalized image generated from the new description then serves as the first frame for generating the culturalized video.",
+      link: "https://patents.google.com/patent/US20260320850A1/en",
       tags: ["Generative AI", "Video", "Cultural Adaptation"]
     },
     {
@@ -133,6 +134,7 @@ export const profile = {
       venue: "US Patent Application (Filed)",
       year: "2026",
       abstract: "Filed with the USPTO. Covers the method of the AAAI 2026 workshop paper Curiosity-Driven LLM-as-a-judge for Personalized Creative Judgment.",
+      paper: "https://arxiv.org/abs/2510.05135", // related paper; the filing itself is not public yet
       tags: ["LLMs", "Creative AI", "Evaluation"]
     }
   ],

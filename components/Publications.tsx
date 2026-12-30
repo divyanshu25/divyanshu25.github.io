@@ -141,6 +141,16 @@ export default function Publications() {
                   {patentStatus(pub.venue)}
                 </span>
                 <span className="text-xs text-[var(--text-tertiary)]">{pub.year}</span>
+                {pub.paper && (
+                  <a
+                    href={pub.paper}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2 py-0.5 bg-[var(--accent-bg)] text-[var(--accent)] rounded-full text-[11px] font-medium border border-[var(--accent-border)] hover:opacity-80 transition-opacity"
+                  >
+                    paper
+                  </a>
+                )}
                 <ExternalLink pub={pub} />
               </div>
             </div>
