@@ -24,16 +24,16 @@ export const profile = {
   
   skills: {
     languages: ["Python"],
-    tools: ["PyTorch", "Hugging Face Transformers/PEFT", "LoRA", "Weights & Biases"]
+    tools: ["PyTorch", "Hugging Face", "vLLM", "Weights & Biases"]
   },
   
   expertise: [
-    "Vision-Language Models (VLMs)",
-    "SFT & RL Fine-Tuning (GRPO)",
-    "Reward Design",
-    "Evaluation & Benchmark Design",
-    "Human Preference Studies",
-    "LLM Pretraining & Scaling Laws",
+    "Multimodal LLMs & VLMs",
+    "SFT & GRPO Post-Training",
+    "Reward Models & LLM Judges",
+    "Benchmarks & Human Evaluation",
+    "Image Quality Assessment",
+    "Scaling Laws",
     "Distributed Training"
   ],
   
